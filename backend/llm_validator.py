@@ -22,9 +22,13 @@ def validate_and_render(raw, summary):
         if 'human_review' not in draft.actions: raise ValueError('Human review required')
         if allowed_ids and not draft.priority_ids: raise ValueError('Missing priority cases')
         ids, actions = draft.priority_ids, draft.actions
-        status='passed'
-    except (ValueError, TypeError):
-        ids=sorted(allowed_ids); actions=sorted(allowed_actions); status='fallback'
+        status='passed'; reason=None
+    except (ValueError, TypeError) as exc:
+        ids=sorted(allowed_ids); actions=sorted(allowed_actions); status='fallback'; reason=type(exc).__name__
+        if hasattr(exc, 'errors'):
+            reason += ': ' + ', '.join(str(e['type']) for e in exc.errors(include_input=False, include_context=False, include_url=False))
+        elif type(exc) is ValueError:
+            reason += ': ' + str(exc)
     lines=['# Operational Risk Report','',f"Providers analyzed: {summary['providers']}", '## Risk distribution']
     lines += [f"- {k}: {summary['risk_distribution'].get(k,0)}" for k in ('Low','Medium','High')]
     lines += ['','## Evidence counts']+[f'- {k}: {v}' for k,v in sorted(summary['evidence_counts'].items())]
@@ -34,4 +38,4 @@ def validate_and_render(raw, summary):
             lines += [f"- {r['id']}: {r['risk']} priority, score {r['score']}"]+[f"  - {e['finding']}" for e in r['evidence']]
     lines += ['', '## Recommended actions']+[f'- {ACTIONS[a]}' for a in actions]
     lines += ['', '## Limitations','Synthetic data only. Scores are review priorities, not fraud probabilities. Evidence counts are not coverage metrics. Human validation is required.']
-    return '\n'.join(lines), {'status':status,'method':'schema_and_evidence_allowlist','numeric_facts':'deterministic','human_review_required':True}
+    return '\n'.join(lines), {'status':status,'reason':reason,'method':'schema_and_evidence_allowlist','numeric_facts':'deterministic','human_review_required':True}
